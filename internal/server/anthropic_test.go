@@ -193,6 +193,32 @@ func TestAnthropicMessagesEndToEnd(t *testing.T) {
 	}
 }
 
+func TestAnthropicMessagesTextBlocksOnly(t *testing.T) {
+	// Claude Code sends text as content blocks, not bare strings. The
+	// text-only flush path used to panic on the block maps, Go dropped
+	// the connection, and Cloudflare answered 502 for every turn.
+	ts := anthropicHarness(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(200)
+		io.WriteString(w, `{"id":"chatcmpl-1","model":"cm","choices":[{"message":{"role":"assistant","content":"chat-response"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2}}`)
+	})
+
+	status, body := postJSON(t, ts.URL+"/v1/messages", `{
+		"model": "chat", "max_tokens": 100,
+		"system": [{"type": "text", "text": "You are a tester."}],
+		"messages": [
+			{"role": "user", "content": [{"type": "text", "text": "hi"}, {"type": "text", "text": " there"}]}
+		]
+	}`, map[string]string{"x-api-key": "testkey"})
+
+	if status != 200 {
+		t.Fatalf("status = %d, body = %s", status, body)
+	}
+	if !strings.Contains(body, "chat-response") {
+		t.Fatalf("body = %s", body)
+	}
+}
+
 func TestAnthropicMessagesRejectsMissingKey(t *testing.T) {
 	ts := anthropicHarness(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

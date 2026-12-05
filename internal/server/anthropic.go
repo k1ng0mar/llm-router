@@ -318,7 +318,11 @@ func anthropicMessageToOpenAI(role string, content any) ([]any, []any) {
 		if len(imageParts) == 0 {
 			var sb strings.Builder
 			for _, p := range textParts {
-				sb.WriteString(p.(string))
+				if part, ok := p.(map[string]any); ok {
+					if s, ok := part["text"].(string); ok {
+						sb.WriteString(s)
+					}
+				}
 			}
 			out = append(out, map[string]any{"role": "user", "content": sb.String()})
 		} else {
