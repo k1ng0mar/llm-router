@@ -94,6 +94,8 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) buildMux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/chat/completions", s.handleChat)
+	mux.HandleFunc("POST /v1/messages", s.handleAnthropicMessages)
+	mux.HandleFunc("POST /v1/messages/count_tokens", s.handleAnthropicCountTokens)
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.HandleFunc("GET /v1/models", s.handleListModels)
 	mux.HandleFunc("GET /api/requests", s.handleRequests)
@@ -255,6 +257,10 @@ func (s *Server) authorized(r *http.Request) bool {
 		h := strings.TrimSpace(r.Header.Get("Authorization"))
 		// Case-insensitive scheme, exact comparison of the secret.
 		h = strings.TrimPrefix(strings.ToLower(h), "bearer ")
+		if h == "" {
+			// Anthropic-format clients send the key as x-api-key.
+			h = strings.TrimSpace(r.Header.Get("X-Api-Key"))
+		}
 		if h == key {
 			s.clearAuthFailures(r)
 			return true
@@ -286,8 +292,10 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // a wrong-method call on a known endpoint by itself — a GET /v1/chat/completions
 // lands here matching GET /v1/. This table turns that into a 405.
 var v1EndpointMethods = map[string]string{
-	"/v1/chat/completions": http.MethodPost,
-	"/v1/models":           http.MethodGet,
+	"/v1/chat/completions":      http.MethodPost,
+	"/v1/messages":              http.MethodPost,
+	"/v1/messages/count_tokens": http.MethodPost,
+	"/v1/models":                http.MethodGet,
 }
 
 // handleOpenAPIUnknown answers any /v1/* path that is not a registered route:
